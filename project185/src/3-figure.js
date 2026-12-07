@@ -67,35 +67,73 @@ function propsSvg(pp,J,front){
   }
   return{back,fr};
 }
-function figSvg(p,ex,opt={}){
-  const J=joints(p),q=J.q,front=q.vw==='f',hl=opt.hl||{};
-  const C='var(--fig)',C2='var(--fig2)',H='var(--blue)';
-  const c=(seg,base)=>hl[seg]?H:base;
-  const {back,fr}=propsSvg(ex?ex.pp:opt.pp,J,front);
-  let s=`<svg viewBox="0 -20 240 210" preserveAspectRatio="xMidYMid meet" aria-hidden="true">`;
-  s+=ln([4,183],[236,183],1.5,'var(--line)');
-  s+=back;
-  if(front){
-    s+=ln(J.hp2,J.kn2,13,c('th',C))+ln(J.kn2,J.an2,10.5,c('sh',C))+ln(J.an2,J.to2,6,C);
-    s+=ln(J.hp,J.kn,13,c('th',C))+ln(J.kn,J.an,10.5,c('sh',C))+ln(J.an,J.to,6,C);
-    s+=`<path d="M${f1(J.sh[0])} ${f1(J.sh[1])} L${f1(J.sh2[0])} ${f1(J.sh2[1])} L${f1(J.hp2[0])} ${f1(J.hp2[1])} L${f1(J.hp[0])} ${f1(J.hp[1])} Z" fill="${c('torso',C)}" stroke="${c('torso',C)}" stroke-width="10" stroke-linejoin="round"/>`;
-    s+=ln(J.sh2,J.el2,10,c('ua',C))+ln(J.el2,J.ha2,8.5,c('fa',C));
-    s+=ln(J.sh,J.el,10,c('ua',C))+ln(J.el,J.ha,8.5,c('fa',C));
-    s+=ln(J.nk,PT(J.nk,q.h,8),7,C)+`<circle cx="${f1(J.hd[0])}" cy="${f1(J.hd[1])}" r="10" fill="${C}"/>`;
-  }else{
-    s+=ln(J.hip,J.kn2,13,hl.th?'var(--blue2)':C2)+ln(J.kn2,J.an2,10.5,hl.sh?'var(--blue2)':C2)+ln(J.an2,J.to2,6,C2);
-    s+=ln(J.sh,J.el2,10,hl.ua?'var(--blue2)':C2)+ln(J.el2,J.ha2,8.5,hl.fa?'var(--blue2)':C2);
-    const mid=[(J.hip[0]+J.sh[0])/2,(J.hip[1]+J.sh[1])/2],lp=[Math.cos((q.t+90)*DG),-Math.sin((q.t+90)*DG)];
-    const cp=[mid[0]+lp[0]*q.tc*2,mid[1]+lp[1]*q.tc*2];
-    s+=`<path d="M${f1(J.hip[0])} ${f1(J.hip[1])} Q${f1(cp[0])} ${f1(cp[1])} ${f1(J.sh[0])} ${f1(J.sh[1])}" fill="none" stroke="${c('torso',C)}" stroke-width="16" stroke-linecap="round"/>`;
-    s+=ln(J.sh,PT(J.sh,q.h,9),7,C)+`<circle cx="${f1(J.hd[0])}" cy="${f1(J.hd[1])}" r="10" fill="${C}"/>`;
-    s+=ln(J.hip,J.kn,13,c('th',C))+ln(J.kn,J.an,10.5,c('sh',C))+ln(J.an,J.to,6,C);
-    s+=ln(J.sh,J.el,10,c('ua',C))+ln(J.el,J.ha,8.5,c('fa',C));
-  }
-  s+=fr+'</svg>';
-  return s;
+/* anatomical renderer: shaded body, muscle bellies coloured by role */
+const MC={body:'#eceef1',far:'#d5d9df',line:'#8f97a3',base:'#dde1e6',p:'#e2462f',s:'#f2a48f'};
+function muscleLv(ex){const L={};(ex.s||[]).forEach(m=>L[m]=1);(ex.p||[]).forEach(m=>L[m]=2);return L}
+const lvC=(v,far)=>v===2?MC.p:v===1?MC.s:(far?'#cdd2d9':MC.base);
+function capsule(a,b,r1,r2,fill){
+  const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L;
+  return `<path d="M${f1(a[0]+nx*r1)} ${f1(a[1]+ny*r1)} L${f1(b[0]+nx*r2)} ${f1(b[1]+ny*r2)} L${f1(b[0]-nx*r2)} ${f1(b[1]-ny*r2)} L${f1(a[0]-nx*r1)} ${f1(a[1]-ny*r1)} Z" fill="${fill}"/><circle cx="${f1(a[0])}" cy="${f1(a[1])}" r="${r1}" fill="${fill}"/><circle cx="${f1(b[0])}" cy="${f1(b[1])}" r="${r2}" fill="${fill}"/>`;
 }
-function thumb(id,which){const ex=X[id];if(!ex)return '';return figSvg(which==='A'?ex.A:ex.B,ex,{hl:hlFor(ex)})}
+function belly(a,b,at,off,F,rxk,ry,fill,op=1){
+  const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1;let nx=-dy/L,ny=dx/L;
+  if(nx*F[0]+ny*F[1]<0){nx=-nx;ny=-ny}
+  const cx=a[0]+dx*at+nx*off,cy=a[1]+dy*at+ny*off,ang=Math.atan2(dy,dx)/DG;
+  return `<ellipse cx="${f1(cx)}" cy="${f1(cy)}" rx="${f1(L*rxk)}" ry="${ry}" transform="rotate(${f1(ang)} ${f1(cx)} ${f1(cy)})" fill="${fill}" opacity="${op}"/>`;
+}
+function limb(segs,far,lv,F){
+  // segs: [a,b,r1,r2,bellies[]]  outline pass then fill pass then bellies
+  const base=far?MC.far:MC.body;let o='',f='',m='';
+  segs.forEach(([a,b,r1,r2])=>{o+=capsule(a,b,r1+1.3,r2+1.3,MC.line);f+=capsule(a,b,r1,r2,base)});
+  segs.forEach(([a,b,r1,r2,bl])=>(bl||[]).forEach(([at,off,rxk,ry,v])=>{if(v||!far)m+=belly(a,b,at,off,F,rxk,ry,lvC(v,far),far?.8:1)}));
+  return o+f+m;
+}
+function figInner(p,ex,opt={}){
+  const J=joints(p),q=J.q,front=q.vw==='f',lv=opt.lv||muscleLv(ex||{});
+  const g=k=>lv[k]||0,mx=(...k)=>Math.max(...k.map(g));
+  const F=front?[0,-1]:[Math.cos((q.t-90)*DG),-Math.sin((q.t-90)*DG)];
+  const {back,fr}=propsSvg(ex?ex.pp:opt.pp,J,front);
+  const arm=(sh,el,ha,far)=>limb([[sh,el,6.2,4.8,front?[[.5,0,.32,4,g('biceps')]]:[[.5,1.6,.3,2.9,g('biceps')],[.5,-1.6,.3,2.9,g('triceps')]]],[el,ha,4.7,3.4,[[.35,0,.3,3,g('forearms')]]],[ha,ha,3.8,3.8]],far,lv,F)+`<circle cx="${f1(sh[0])}" cy="${f1(sh[1])}" r="6.6" fill="${lvC(mx('fdelt','sdelt','rdelt'),far)}" stroke="${MC.line}" stroke-width="1"/>`;
+  const leg=(hp,kn,an,to,far)=>limb([[hp,kn,9,6.3,front?[[.45,0,.36,6,mx('quads','adductors')]]:[[.45,2.6,.34,4.4,mx('quads','adductors','hipflex')],[.48,-2.8,.32,4,g('hams')]]],[kn,an,6.1,3.7,[[.32,front?0:-1.8,.3,4,g('calves')]]],[an,to,3.4,2.6]],far,lv,F);
+  let s='';
+  s+=`<line x1="4" y1="183" x2="236" y2="183" stroke="#d3d8df" stroke-width="1.5"/>`+back;
+  if(front){
+    s+=leg(J.hp2,J.kn2,J.an2,J.to2,0)+leg(J.hp,J.kn,J.an,J.to,0);
+    const T=[J.sh,J.sh2,J.hp2,J.hp];const poly=(pts,fill,sw)=>`<path d="M${pts.map(x=>f1(x[0])+' '+f1(x[1])).join(' L')} Z" fill="${fill}" stroke="${fill}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+    s+=poly(T,MC.line,13)+poly(T,MC.body,10.5);
+    const nk=J.nk,u=[(J.hip[0]-nk[0])/LEN.t,(J.hip[1]-nk[1])/LEN.t],r=[(J.sh[0]-J.sh2[0])/32,(J.sh[1]-J.sh2[1])/32];
+    const at=(k,side)=>[nk[0]+u[0]*LEN.t*k+r[0]*side,nk[1]+u[1]*LEN.t*k+r[1]*side];
+    const el2=(c,rx,ry,v)=>`<ellipse cx="${f1(c[0])}" cy="${f1(c[1])}" rx="${rx}" ry="${ry}" fill="${lvC(v)}" transform="rotate(${f1(q.t-90)} ${f1(c[0])} ${f1(c[1])})"/>`;
+    s+=el2(at(.2,-7),7.5,5.5,g('chest'))+el2(at(.2,7),7.5,5.5,g('chest'))+el2(at(.62,0),6,11,mx('abs'))+el2(at(.6,-11),2.6,8,g('obliques'))+el2(at(.6,11),2.6,8,g('obliques'));
+    s+=arm(J.sh2,J.el2,J.ha2,0)+arm(J.sh,J.el,J.ha,0);
+    s+=capsule(J.nk,PT(J.nk,q.h,9),5.5,5,MC.line)+capsule(J.nk,PT(J.nk,q.h,9),4.3,4,MC.body)+`<circle cx="${f1(J.hd[0])}" cy="${f1(J.hd[1])}" r="10.5" fill="${MC.body}" stroke="${MC.line}" stroke-width="1.3"/>`;
+  }else{
+    s+=leg(J.hip,J.kn2,J.an2,J.to2,1)+arm(J.sh,J.el2,J.ha2,1);
+    s+=limb([[J.hip,J.sh,10.5,12]],0,lv,F);
+    const tl=(at,off,rk,ry,v)=>belly(J.hip,J.sh,at,off,F,rk,ry,lvC(v));
+    s+=tl(.74,5.5,.2,5.2,g('chest'))+tl(.36,6.2,.22,4.6,g('abs'))+tl(.4,1.5,.16,4.5,g('obliques'))+tl(.66,-5.5,.24,5.4,mx('lats','upperback','traps'))+tl(.24,-6.2,.17,4.2,g('lowerback'));
+    s+=belly(PT(J.hip,q.t+180,1),J.hip,0,-7,F,4,6.4,lvC(g('glutes')));
+    s+=capsule(J.sh,PT(J.sh,q.h,10),5.6,5,MC.line)+capsule(J.sh,PT(J.sh,q.h,10),4.3,3.9,MC.body)+`<circle cx="${f1(J.hd[0])}" cy="${f1(J.hd[1])}" r="10.5" fill="${MC.body}" stroke="${MC.line}" stroke-width="1.3"/>`;
+    const fc=PT(J.hd,q.h-90,7.5);s+=`<circle cx="${f1(fc[0])}" cy="${f1(fc[1])}" r="1.4" fill="${MC.line}"/>`;
+    s+=leg(J.hip,J.kn,J.an,J.to,0)+arm(J.sh,J.el,J.ha,0);
+  }
+  return s+fr;
+}
+const VB='0 -20 240 210';
+function figSvg(p,ex,opt={}){return `<svg viewBox="${VB}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${figInner(p,ex,opt)}</svg>`}
+function moveArrow(ex){
+  const A=joints(ex.A),B=joints(ex.B);let best=null,d=0;
+  for(const k of ['ha','an','sh','hip','kn']){const dd=Math.hypot(A[k][0]-B[k][0],A[k][1]-B[k][1]);if(dd>d){d=dd;best=k}}
+  if(d<14)return '';const a=A[best],b=B[best],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);
+  const c=[mx-dy/L*L*.22,my+dx/L*L*.22],sa=[a[0]+dx*.12,a[1]+dy*.12],eb=[b[0]-dx*.12,b[1]-dy*.12];
+  return `<path d="M${f1(sa[0])} ${f1(sa[1])} Q${f1(c[0])} ${f1(c[1])} ${f1(eb[0])} ${f1(eb[1])}" fill="none" stroke="#2f7dff" stroke-width="2.4" stroke-dasharray="5 4" marker-end="url(#ah)"/>`;
+}
+function pairSvg(id){
+  const ex=X[id];if(!ex)return '';
+  const lab=ex.lab||['Start','Finish'];
+  return `<svg viewBox="0 -20 480 210" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(ex.n)}: ${esc(lab[0])} to ${esc(lab[1])}"><defs><marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2f7dff"/></marker></defs><g>${figInner(ex.A,ex)}</g><g transform="translate(240 0)">${figInner(ex.B,ex)}<g opacity=".9">${moveArrow(ex)}</g></g><line x1="240" y1="-6" x2="240" y2="176" stroke="#e3e6eb" stroke-width="1.5"/><text x="10" y="-4" font-size="12" font-weight="700" fill="#6b7280">START</text><text x="250" y="-4" font-size="12" font-weight="700" fill="#6b7280">FINISH</text></svg>`;
+}
+function thumb(id,which){const ex=X[id];if(!ex)return '';return figSvg(which==='A'?ex.A:ex.B,ex)}
 
 /* ================= MUSCLE MAP ================= */
 const MSH={f:[],b:[]};
