@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#16285a"/>
+      <stop offset="0.6" stop-color="#0a1330"/>
+      <stop offset="1" stop-color="#03060f"/>
+    </radialGradient>
+    <linearGradient id="arc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6fb1ff"/>
+      <stop offset="1" stop-color="#2f7dff"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <!-- track -->
+  <circle cx="512" cy="530" r="330" fill="none" stroke="#1c2b52" stroke-width="46"/>
+  <!-- progress arc (~78%), glow + solid -->
+  <g transform="rotate(-90 512 530)">
+    <circle cx="512" cy="530" r="330" fill="none" stroke="#2f7dff" stroke-width="46" stroke-linecap="round"
+      stroke-dasharray="1617 2073" filter="url(#glow)" opacity="0.7"/>
+    <circle cx="512" cy="530" r="330" fill="none" stroke="url(#arc)" stroke-width="46" stroke-linecap="round"
+      stroke-dasharray="1617 2073"/>
+  </g>
+  <text x="512" y="440" text-anchor="middle" font-family="Inter" font-weight="700" font-size="58" letter-spacing="14" fill="#6fb1ff">PROJECT</text>
+  <text x="512" y="660" text-anchor="middle" font-family="Inter Display" font-weight="900" font-size="250" letter-spacing="-8" fill="#ffffff">185</text>
+</svg>
